@@ -1,0 +1,6 @@
+id=cast_cancel
+name=Cancel "Connect to an external display"
+version=v1.0
+versionCode=1
+author=davnozdu
+description=Отвечает Cancel на системный диалог SystemUI "Connect to an external display" сразу, как он появляется. Ничего не включает и не гасит: ни зеркалирования, ни desktop mode.
