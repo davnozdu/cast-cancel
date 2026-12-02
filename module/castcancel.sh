@@ -64,6 +64,9 @@ start_streams() {
         case \"\$line\" in
             *'UsbSelectionNotification'*)
                 sh '$MODDIR/wake.sh'
+                # второй сигнал для автораздачи: на прошивках, где нет строки
+                # ConnectivityService про Ethernet, хватит и этого
+                sh '$MODDIR/tether.sh' &
                 i=0
                 while [ \$i -lt 20 ]; do
                     sh '$MODDIR/check.sh'

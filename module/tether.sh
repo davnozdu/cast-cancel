@@ -33,6 +33,15 @@ trap 'rm -rf "$LOCK"' EXIT
 
 tethered() { dumpsys tethering 2>/dev/null | grep -qE 'eth[0-9]+ - TetheredState'; }
 
+# Вызов по подключению USB приходит раньше, чем у очков поднимется сеть:
+# ждём Ethernet-интерфейс до 15 с, нет — значит, подключили не очки.
+w=0
+until ls /sys/class/net 2>/dev/null | grep -q '^eth'; do
+    [ $w -ge 15 ] && exit 0
+    sleep 1
+    w=$((w + 1))
+done
+
 i=0
 while [ $i -lt 5 ]; do
     tethered && exit 0
