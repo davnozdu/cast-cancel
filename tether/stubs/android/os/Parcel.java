@@ -1,0 +1,1 @@
+package android.os; public final class Parcel { public void enforceInterface(String s){} public int readInt(){return 0;} }

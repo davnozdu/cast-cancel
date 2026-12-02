@@ -88,6 +88,16 @@ stop_streams() {
 
 log "демон: старт (pid $$, гейт по экрану + события logcat)"
 
+# Автораздача по Ethernet: свой наблюдатель, не зависит от экрана — очки
+# могут воткнуть и в погашенный телефон.
+AUTO_TETHER=1
+[ -f /data/adb/cast_cancel.conf ] && . /data/adb/cast_cancel.conf
+[ -f /data/adb/cast_cancel.conf ] || echo "AUTO_TETHER=1" > /data/adb/cast_cancel.conf
+if [ "$AUTO_TETHER" = 1 ] && [ -f "$MODDIR/tether.dex" ]; then
+    setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
+    log "автораздача по Ethernet: наблюдатель запущен"
+fi
+
 screen_on=unknown
 while true; do
     b=$(cat "$BL" 2>/dev/null)

@@ -1,4 +1,4 @@
-# cast-cancel — KernelSU-модуль
+# cast-cancel — модуль для KernelSU / Magisk
 
 Убирает с телефона системный диалог **«Connect to an external display»**
 («Cast this device's screen to the display.») — тот, что висит поверх всего и
@@ -8,7 +8,28 @@
 дисплея нам не нужен (видео идёт своим каналом), поэтому правильный ответ —
 **Cancel**, и модуль отвечает им сам, по событию, без участия человека.
 
-## Что делает
+Второе (по умолчанию включено): **сам включает раздачу интернета по Ethernet**
+на очки при каждом подключении — то же, что кнопка «Раздать» в настройках.
+
+## Автораздача по Ethernet
+
+- Настройка: `/data/adb/cast_cancel.conf`, `AUTO_TETHER=1` (вкл) или `0`.
+  Кнопка **«Действие»** у модуля в Magisk/KernelSU переключает её.
+- Срабатывает по событию, без опроса: `logcat` с фильтром `-e` ждёт строку
+  ConnectivityService `[N ETHERNET] … CONNECTING to CONNECTED` (Android поднял
+  сеть на интерфейсе очков), и только тогда запускается `tether.sh`.
+  Наблюдатель работает и при погашенном экране. Замер на Redmi 12: ~0.1 % ядра
+  при очках, которые переподключаются каждые 20 с; без событий — ноль.
+- Shell-команды для Ethernet-раздачи в Android нет, поэтому `tether.dex`
+  (исходник в `tether/`, сборка `tether/build.sh`) через `app_process` от root
+  зовёт системный сервис `tethering` напрямую:
+  `ITetheringConnector.startTethering(TETHERING_ETHERNET)`. В логе:
+  `раздача по Ethernet включена (start pkg=root result=0)`.
+- У очков два сетевых интерфейса (NCM и ECM): раздача встаёт на один, второй
+  остаётся обычным подключением 169.254.1.x, так что связь телефон↔очки не
+  рвётся.
+
+## Что делает диалог-часть
 
 Ничего не включает и не гасит. Только отвечает Cancel (BACK) на этот конкретный
 диалог:
@@ -38,12 +59,12 @@
 
 ## Установка
 
-```sh
-adb push module/* /data/local/tmp/
-adb shell 'su -c "mkdir -p /data/adb/modules/cast_cancel;
-  cp /data/local/tmp/{module.prop,service.sh,castcancel.sh,check.sh,wake.sh,uninstall.sh} /data/adb/modules/cast_cancel/;
-  chmod 755 /data/adb/modules/cast_cancel/*.sh"'
-```
+Скачать `cast_cancel-<версия>.zip` со страницы
+[Releases](https://github.com/davnozdu/cast-cancel/releases) и установить в Magisk или
+KernelSU («Установить из хранилища»). Дальше менеджер сам предлагает обновления
+(`updateJson` в `module.prop`).
+
+Собрать zip самому: `./pack.sh` → `dist/`.
 
 Демон стартует сам при загрузке (`service.sh`, через `setsid` — иначе дочерние
 `logcat` получают SIGHUP и умирают, а демон остаётся жить без обработчиков).
@@ -94,3 +115,5 @@ OnePlus 15 (CPH2745, `OP611FL1`, Android с O+ Connect), очки XREAL One Pro.
 На других прошивках имя окна и имя тега события могут отличаться — в этом случае
 `cast_dialog_up()` и строка `UsbSelectionNotification` в `castcancel.sh` это
 единственные места, которые надо править.
+
+Автораздача проверена на Redmi 12 (`fire`, LineageOS 23.2, Magisk 31.1).

@@ -1,2 +1,5 @@
 module/*.tmp
 *.log
+tether/build/
+tether/r8-*.jar
+dist/
