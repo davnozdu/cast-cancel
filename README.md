@@ -14,7 +14,7 @@
 ## Автораздача по Ethernet
 
 - Настройка: `/data/adb/cast_cancel.conf`, `AUTO_TETHER=1` (вкл) или `0`.
-  Кнопка **«Действие»** у модуля в Magisk/KernelSU переключает её.
+  Спрашивается при установке и по кнопке **«Действие»** у модуля в Magisk/KernelSU: громкость вверх — включать, вниз — нет.
 - Срабатывает по событию, без опроса: `logcat` с фильтром `-e` ждёт строку
   ConnectivityService `[N ETHERNET] … CONNECTING to CONNECTED` (Android поднял
   сеть на интерфейсе очков), и только тогда запускается `tether.sh`.
