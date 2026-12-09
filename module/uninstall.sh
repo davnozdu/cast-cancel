@@ -8,6 +8,8 @@ if [ -f "$PIDFILE" ]; then
     rm -f "$PIDFILE"
 fi
 sh /data/adb/modules/cast_cancel/tetherwatch.sh stop 2>/dev/null
+sh /data/adb/modules/cast_cancel/xbulk.sh stop 2>/dev/null
+rm -f /data/adb/xbulk-phone.log /data/adb/xbulk-phone.log.tmp
 rm -f /data/adb/cast_cancel.conf /data/adb/cast_cancel.tetherwatch.pid
 rm -rf /data/adb/cast_cancel.tether.lock
 rm -f /data/adb/modules/cast_cancel/disable

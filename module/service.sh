@@ -3,6 +3,9 @@
 
 MODDIR=${0%/*}
 
+# USB-туннель очков: USB-хост работает и до полной загрузки, запускаем сразу.
+setsid sh "$MODDIR/xbulk.sh" >/dev/null 2>&1 &
+
 # Ждём полной загрузки: без неё dumpsys отдаёт пустоту, а input падает.
 i=0
 while [ "$(getprop sys.boot_completed)" != "1" ] && [ $i -lt 120 ]; do
