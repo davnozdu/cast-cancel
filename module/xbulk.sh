@@ -15,6 +15,10 @@ case "$1" in
         exit 0 ;;
 esac
 echo $$ > "$PIDFILE"
+# Демон сам держит USB очков, поэтому XREAL Stream не нужно спрашивать о USB при каждом
+# подключении (системный диалог «Открыть XREAL Stream?»): отключаем у него этот обработчик.
+# uninstall.sh включает его обратно.
+pm disable org.xrealstream/org.xrealstream.UsbAttachActivity >/dev/null 2>&1
 while [ -f "$PIDFILE" ] && [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ]; do
     [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
     "$MODDIR/xbulk-phone" >> "$LOG" 2>&1

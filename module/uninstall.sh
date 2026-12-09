@@ -9,6 +9,7 @@ if [ -f "$PIDFILE" ]; then
 fi
 sh /data/adb/modules/cast_cancel/tetherwatch.sh stop 2>/dev/null
 sh /data/adb/modules/cast_cancel/xbulk.sh stop 2>/dev/null
+pm enable org.xrealstream/org.xrealstream.UsbAttachActivity >/dev/null 2>&1
 rm -f /data/adb/xbulk-phone.log /data/adb/xbulk-phone.log.tmp
 rm -f /data/adb/cast_cancel.conf /data/adb/cast_cancel.tetherwatch.pid
 rm -rf /data/adb/cast_cancel.tether.lock
