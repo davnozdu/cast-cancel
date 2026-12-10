@@ -21,8 +21,8 @@ volume_key() {
 }
 
 ui_print " "
-ui_print "  Автоматически включать раздачу"
-ui_print "  интернета по Ethernet на очки?"
+ui_print "  Включать раздачу интернета по Ethernet,"
+ui_print "  когда туннеля на очках нет?"
 ui_print " "
 ui_print "  Громкость ВВЕРХ  — да, включать"
 ui_print "  Громкость ВНИЗ   — нет"
