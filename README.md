@@ -1,5 +1,7 @@
 # cast-cancel — модуль для KernelSU / Magisk
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
+
 Убирает с телефона системный диалог **«Connect to an external display»**
 («Cast this device's screen to the display.») — тот, что висит поверх всего и
 ждёт нажатия при каждом подключении очков.
@@ -128,3 +130,13 @@ OnePlus 15 (CPH2745, `OP611FL1`, Android с O+ Connect), очки XREAL One Pro.
 единственные места, которые надо править.
 
 Автораздача проверена на Redmi 12 (`fire`, LineageOS 23.2, Magisk 31.1).
+
+## Поддержать проект
+
+Проект делается один, в свободное время и бесплатно. Если он сэкономил вам время —
+можно отблагодарить:
+
+- **GitHub Sponsors**: https://github.com/sponsors/davnozdu — разово или ежемесячно
+- **PayPal**: https://paypal.me/davnozdu
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
