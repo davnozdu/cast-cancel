@@ -30,7 +30,7 @@ echo $$ > "$PIDFILE"
 # Очки уже были подключены, когда наблюдатель стартовал.
 ls /sys/class/net 2>/dev/null | grep -q '^eth' && sh "$MODDIR/tether.sh"
 
-logcat -b main -T 1 -s ConnectivityService:D \
+logcat -b main -T "$(date '+%m-%d %H:%M:%S.000')" -s ConnectivityService:D \
        -e 'ETHERNET\] EVENT_NETWORK_INFO_CHANGED, going from CONNECTING to CONNECTED' 2>/dev/null |
 while IFS= read -r line; do
     case "$line" in

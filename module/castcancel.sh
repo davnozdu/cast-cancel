@@ -66,6 +66,21 @@ glasses() {
     return 1
 }
 
+# Служебный интерфейс очков (класс ff/58/01) существует только пока на очках
+# включён «USB Tunnel». При туннеле раздача по Ethernet не нужна — tether.sh сам
+# в этом случае выходит, — поэтому не нужен и наблюдатель за её появлением.
+# Это не мелочь: он читает основной буфер лога и стоит дороже всего остального
+# (замер с подключёнными очками: 0.28 % ядра против 0.05 % у двух потоков events).
+tunnel_up() {
+    for d in "$SYSUSB"/*:1.*/; do
+        [ -e "$d" ] || continue
+        [ "$(cat "$d/bInterfaceClass" 2>/dev/null)" = ff ] || continue
+        [ "$(cat "$d/bInterfaceSubClass" 2>/dev/null)" = 58 ] || continue
+        [ "$(cat "$d/bInterfaceProtocol" 2>/dev/null)" = 01 ] && return 0
+    done
+    return 1
+}
+
 # Серия проверок после вставки: диалог появляется через доли секунды после
 # перечисления устройства. Выходим сразу, как только нажали BACK (check.sh
 # отдаёт 0): остальные итерации были бы холостыми dumpsys.
@@ -84,9 +99,13 @@ streams_running() {
 }
 
 start_streams() {
+    # -T <время старта>: без него logcat сначала печатает весь буфер, обработчик
+    # срабатывает на давнее уведомление — зря будит экран и молотит dumpsys.
+    SINCE=$(date '+%m-%d %H:%M:%S.000' 2>/dev/null)
+    [ -n "$SINCE" ] && SINCE="-T '$SINCE'"
     # nohup обязателен: при старте из su/init родительская оболочка уходит, и
     # без него дочерние logcat получали SIGHUP и молча умирали.
-    nohup sh -c "logcat -b events -s notification_enqueue:I 2>/dev/null | while IFS= read -r line; do
+    nohup sh -c "logcat -b events $SINCE -s notification_enqueue:I 2>/dev/null | while IFS= read -r line; do
         case \"\$line\" in
             *'UsbSelectionNotification'*)
                 sh '$MODDIR/wake.sh'
@@ -103,7 +122,7 @@ start_streams() {
         esac
     done" >/dev/null 2>&1 &
 
-    nohup sh -c "logcat -b events -s screen_toggled:I 2>/dev/null | while IFS= read -r line; do
+    nohup sh -c "logcat -b events $SINCE -s screen_toggled:I 2>/dev/null | while IFS= read -r line; do
         case \"\$line\" in
             *'screen_toggled: 1'*) sleep 1; sh '$MODDIR/check.sh' --only-if-link ;;
         esac
@@ -125,7 +144,15 @@ linked_on() {
         start_streams
         log "очки подключены — наблюдение за диалогом включено"
     fi
-    if [ "$AUTO_TETHER" = 1 ] && [ -f "$MODDIR/tether.dex" ] && ! tetherwatch_alive; then
+    # Наблюдатель автораздачи — только когда туннель выключен: с туннелем
+    # tether.sh всё равно выходит, а чтение основного буфера лога дороже всего.
+    # Включат туннель позже — очки перечислят USB заново, придёт событие, и
+    # наблюдатель будет снят (или поднят, когда туннель выключат).
+    # AUTO_TETHER=2 («всегда») — исключение: там раздача нужна и при туннеле.
+    if [ "$AUTO_TETHER" = 0 ] || [ ! -f "$MODDIR/tether.dex" ] ||
+       { [ "$AUTO_TETHER" = 1 ] && tunnel_up; }; then
+        tetherwatch_alive && sh "$MODDIR/tetherwatch.sh" stop >/dev/null 2>&1
+    elif ! tetherwatch_alive; then
         setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
         log "автораздача по Ethernet: наблюдатель запущен"
     fi
