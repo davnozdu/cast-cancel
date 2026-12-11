@@ -7,35 +7,34 @@
 # дисплея нам не нужен, видео идёт своим каналом, поэтому правильный ответ —
 # Cancel, а не OK.
 #
-# Стоимость — измеренная, а не на глаз. Два потока logcat, которые читают
-# буфер событий и отбрасывают всё лишнее, стоят ~0.3 % одного ядра (18 тиков
-# за 60 с, замер на OnePlus 15). Это шум, но он идёт круглосуточно, поэтому
-# потоки включены только пока экран включён: ночью, в кармане и на столе
-# демон делает одно чтение sysfs раз в 3 секунды, а это микросекунды.
+# Расход в простое — ноль, и это главное. Пока в порт ничего не вставлено,
+# демон не делает ничего: он стоит в блокирующем `read` на канале от usbevent,
+# а тот спит в `recv` на netlink-сокете ядра (NETLINK_KOBJECT_UEVENT). Ни
+# опроса шины, ни чтения логов, ни таймеров: процесс просыпается только когда
+# ядро само присылает uevent о подключении/отключении USB-устройства или о
+# хотплуге DP. Те же uevent'ы получает ueventd, поэтому новых пробуждений
+# системы мы не создаём — только фильтруем уже разосланное ядром.
 #
-#   0) гейт по экрану: /sys/class/backlight/panel0-backlight/brightness
-#      (0 = экран погашен). Пока экран погашен, потоки logcat убиты; при
-#      включении — поднимаются и сразу делается одна проверка, потому что
-#      диалог мог прийти, пока мы не слушали.
-#   1) events/notification_enqueue с groupKey=UsbSelectionNotification — это
-#      системный момент «в порт вставили устройство», который просили
-#      перехватывать вместо опроса шины. По нему — короткая серия проверок на
-#      10 секунд (шаг 0.5 с), потому что диалог появляется чуть позже.
-#   2) events/screen_toggled — включили экран, одна проверка через секунду.
-#
-# Проверка и нажатие живут в check.sh: обработчики logcat запускаются через
-# `sh -c`, а функции родительского скрипта туда не видны.
+# Пока очки подключены, включается наблюдение: два потока logcat по буферу
+# events (диалог может появиться позже — например, когда включат экран) и
+# наблюдатель автораздачи. Вынули очки — всё гасится, и демон снова только
+# слушает ядро. Стоимость наблюдения — измеренные ~0.3 % одного ядра, и она
+# есть только при подключённых очках.
 #
 # Как опознаём диалог: у него ровно "Window{<hex> u0 com.android.systemui}"
 # без имени активности (у шторки — NotificationShade, у активностей — пакет и
 # класс). Ловушка: в дампе окна несколько дисплеев, и внешний (очки) идёт
 # первым с mCurrentFocus=null, поэтому шаблон ищется по всему дампу, а не по
-# первой строке с mCurrentFocus.
+# первой строке с mCurrentFocus. Проверка и нажатие живут в check.sh:
+# обработчики запускаются через `sh -c`, а функции родителя туда не видны.
 
 MODDIR=${0%/*}
-LOG=/data/adb/cast_cancel.log
+LOG=${CASTCANCEL_LOG:-/data/adb/cast_cancel.log}
 PIDFILE=/data/adb/cast_cancel.pid
-BL=/sys/class/backlight/panel0-backlight/brightness
+CONF=/data/adb/cast_cancel.conf
+TWPID=/data/adb/cast_cancel.tetherwatch.pid
+SYSUSB=${CASTCANCEL_SYSUSB:-/sys/bus/usb/devices}
+EVENT="$MODDIR/usbevent"
 
 log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null) $*" >> "$LOG"
@@ -52,6 +51,33 @@ if [ -f "$PIDFILE" ]; then
     fi
 fi
 echo $$ > "$PIDFILE"
+# Хвост прежнего запуска: иначе два демона слушали бы ядро одновременно.
+pkill -f "$EVENT" 2>/dev/null
+
+AUTO_TETHER=1
+[ -f "$CONF" ] && . "$CONF"
+[ -f "$CONF" ] || echo "AUTO_TETHER=1" > "$CONF"
+
+# Очки подключены? Один проход по sysfs на событие, а не в цикле.
+glasses() {
+    for d in "$SYSUSB"/*/; do
+        [ "$(cat "$d/idVendor" 2>/dev/null)" = 3318 ] && return 0
+    done
+    return 1
+}
+
+# Серия проверок после вставки: диалог появляется через доли секунды после
+# перечисления устройства. Выходим сразу, как только нажали BACK (check.sh
+# отдаёт 0): остальные итерации были бы холостыми dumpsys.
+hunt() {
+    i=0
+    while [ "$i" -lt 20 ]; do
+        sh "$MODDIR/check.sh" && return 0
+        i=$((i + 1))
+        sleep 0.5
+    done
+    return 1
+}
 
 streams_running() {
     pgrep -f 'logcat -b events -s notification_enqueue' >/dev/null 2>&1
@@ -69,7 +95,7 @@ start_streams() {
                 sh '$MODDIR/tether.sh' &
                 i=0
                 while [ \$i -lt 20 ]; do
-                    sh '$MODDIR/check.sh'
+                    sh '$MODDIR/check.sh' && break
                     i=\$((i + 1))
                     sleep 0.5
                 done
@@ -89,38 +115,87 @@ stop_streams() {
     for p in $(pgrep -f 'logcat -b events -s screen_toggled'); do kill -9 "$p" 2>/dev/null; done
 }
 
-log "демон: старт (pid $$, гейт по экрану + события logcat)"
+tetherwatch_alive() {
+    [ -f "$TWPID" ] && [ -d "/proc/$(cat "$TWPID" 2>/dev/null)" ]
+}
 
-# Автораздача по Ethernet: свой наблюдатель, не зависит от экрана — очки
-# могут воткнуть и в погашенный телефон.
-AUTO_TETHER=1
-[ -f /data/adb/cast_cancel.conf ] && . /data/adb/cast_cancel.conf
-[ -f /data/adb/cast_cancel.conf ] || echo "AUTO_TETHER=1" > /data/adb/cast_cancel.conf
-if [ "$AUTO_TETHER" = 1 ] && [ -f "$MODDIR/tether.dex" ]; then
-    setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
-    log "автораздача по Ethernet: наблюдатель запущен"
+# Очки подключены — включаем наблюдение (идемпотентно).
+linked_on() {
+    if ! streams_running; then
+        start_streams
+        log "очки подключены — наблюдение за диалогом включено"
+    fi
+    if [ "$AUTO_TETHER" = 1 ] && [ -f "$MODDIR/tether.dex" ] && ! tetherwatch_alive; then
+        setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
+        log "автораздача по Ethernet: наблюдатель запущен"
+    fi
+}
+
+# Очков нет — гасим всё, что ждало событий в логах (идемпотентно).
+linked_off() {
+    if streams_running; then
+        stop_streams
+        log "очки отключены — наблюдение выключено, в простое только события ядра"
+    fi
+    tetherwatch_alive && sh "$MODDIR/tetherwatch.sh" stop >/dev/null 2>&1
+}
+
+# Вставили что-то в USB-порт (не обязательно очки): будим экран, если он
+# погашен, и охотимся за диалогом. Так же вёл себя прежний сигнал
+# UsbSelectionNotification — диалог появляется на любое USB-устройство.
+on_plug() {
+    sh "$MODDIR/wake.sh"
+    [ "$AUTO_TETHER" = 1 ] && sh "$MODDIR/tether.sh" >/dev/null 2>&1 &
+    hunt
+    glasses && linked_on
+}
+
+log "демон: старт (pid $$, события ядра, опроса нет)"
+
+# Очки уже воткнуты (перезагрузка с кабелем): сразу рабочий режим.
+if glasses; then
+    linked_on
+    sleep 1
+    sh "$MODDIR/check.sh"
 fi
 
-screen_on=unknown
-while true; do
-    b=$(cat "$BL" 2>/dev/null)
-    case "$b" in ''|*[!0-9]*) b=1 ;; esac    # нет узла — считаем, что экран включён
+# Аварийный режим. Если netlink недоступен (SELinux, старое ядро, битый образ),
+# остаётся редкий опрос; он включается только здесь и пишет об этом в лог.
+if ! "$EVENT" --check 2>>"$LOG"; then
+    log "usbevent: канал ядра недоступен — аварийный опрос раз в 15 с"
+    while :; do
+        sleep 15
+        if glasses; then
+            if ! streams_running; then
+                linked_on
+                sh "$MODDIR/wake.sh"
+                hunt
+            fi
+        else
+            linked_off
+        fi
+    done
+fi
 
-    if [ "$b" -gt 0 ]; then
-        if [ "$screen_on" != yes ]; then
-            screen_on=yes
-            start_streams
-            log "экран включён — потоки подняты"
-            # диалог мог появиться, пока мы не слушали
-            sleep 1
-            sh "$MODDIR/check.sh"
-        fi
-    else
-        if [ "$screen_on" != no ]; then
-            screen_on=no
-            stop_streams
-            log "экран погашен — потоки остановлены"
-        fi
-    fi
-    sleep 3
+while :; do
+    "$EVENT" 2>>"$LOG" | while IFS= read -r ev; do
+        case "$ev" in
+            'usb ifadd')
+                # Появился интерфейс (очки включают «USB Tunnel» — это
+                # перечисление заново). Диалога тут не бывает, нужен только
+                # рабочий режим.
+                glasses && linked_on
+                ;;
+            'usb remove')
+                # sysfs освобождается чуть позже uevent, поэтому не спешим.
+                sleep 0.3
+                glasses || linked_off
+                ;;
+            *)
+                on_plug
+                ;;
+        esac
+    done
+    log "usbevent: канал закрылся — перезапуск через 5 с"
+    sleep 5
 done

@@ -38,7 +38,17 @@ esac
 echo "AUTO_TETHER=$AUTO_TETHER" > "$CONF"
 
 if [ "$AUTO_TETHER" = 1 ]; then
-    setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
+    # Наблюдатель за Ethernet живёт только при подключённых очках: в простое
+    # демон не читает логи, он ждёт событие ядра. Нет очков — наблюдатель
+    # поднимется сам при вставке.
+    glasses=
+    for d in /sys/bus/usb/devices/*/; do
+        [ "$(cat "$d/idVendor" 2>/dev/null)" = 3318 ] && glasses=1 && break
+    done
+    if [ -n "$glasses" ]; then
+        setsid sh "$MODDIR/tetherwatch.sh" start >/dev/null 2>&1 < /dev/null &
+        sh "$MODDIR/tether.sh" >/dev/null 2>&1 &
+    fi
     echo "Автораздача: ВКЛЮЧЕНА"
 else
     sh "$MODDIR/tetherwatch.sh" stop

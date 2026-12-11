@@ -14,7 +14,7 @@ if [ "$1" = "--only-if-link" ]; then
     for f in /sys/class/drm/card*-DP-*/status; do
         [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "connected" ] && link=yes
     done
-    [ "$link" = yes ] || exit 0
+    [ "$link" = yes ] || exit 1
 fi
 
 if dumpsys window 2>/dev/null | grep -qE "$PATTERN"; then
@@ -23,4 +23,10 @@ if dumpsys window 2>/dev/null | grep -qE "$PATTERN"; then
     if [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt 131072 ]; then
         tail -c 65536 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
     fi
+    exit 0
 fi
+
+# Код возврата — часть контракта с castcancel.sh: 0 = нажали, 1 = диалога нет.
+# По нему серия проверок после вставки прерывается сразу после нажатия, а не
+# молотит dumpsys ещё двадцать раз.
+exit 1

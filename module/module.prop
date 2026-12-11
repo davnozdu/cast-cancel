@@ -1,7 +1,7 @@
 id=cast_cancel
 name=Cancel "Connect to an external display"
-version=v1.5
-versionCode=6
+version=v1.6
+versionCode=7
 updateJson=https://raw.githubusercontent.com/davnozdu/cast-cancel/main/update.json
 author=davnozdu
-description=Отвечает Cancel на системный диалог "Connect to an external display". Если на очках включён «USB Tunnel», держит быстрый USB-туннель в простое без опроса шины: интернет очков и XREAL Stream идут в обход сетевого стека, раздача по Ethernet тогда не включается. Туннеля нет — по кнопке «Действие» раздаёт интернет по Ethernet.
+description=Отвечает Cancel на системный диалог "Connect to an external display". В простое не тратит ничего: ждёт событие ядра (usbevent) вместо опроса шины и чтения логов. Пока очки подключены, гасит диалог и, если на очках нет «USB Tunnel», включает раздачу интернета по Ethernet.

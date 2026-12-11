@@ -7,6 +7,9 @@ if [ -f "$PIDFILE" ]; then
     [ -n "$OLD" ] && kill -9 "$OLD" 2>/dev/null
     rm -f "$PIDFILE"
 fi
+# Слушатель ядра убиваем до всего остального: без него цикл чтения событий
+# получает EOF и обработчики не остаются сиротами.
+pkill -f "/data/adb/modules/cast_cancel/usbevent" 2>/dev/null
 sh /data/adb/modules/cast_cancel/tetherwatch.sh stop 2>/dev/null
 sh /data/adb/modules/cast_cancel/xbulk.sh stop 2>/dev/null
 pm enable org.xrealstream/org.xrealstream.UsbAttachActivity >/dev/null 2>&1
