@@ -94,8 +94,15 @@ hunt() {
     return 1
 }
 
+# Шаблоны с `.*`: с v1.7 между `-b events` и `-s` стоит `-T '<время>'`. Точная строка
+# `logcat -b events -s ...` больше не совпадала, наблюдение считалось выключенным, и каждое
+# событие USB запускало ещё одну пару читателей лога: за день их набиралось сотни, и каждое
+# событие буфера events logd раздавал им всем.
+STREAM_NE='logcat -b events.* -s notification_enqueue'
+STREAM_ST='logcat -b events.* -s screen_toggled'
+
 streams_running() {
-    pgrep -f 'logcat -b events -s notification_enqueue' >/dev/null 2>&1
+    pgrep -f "$STREAM_NE" >/dev/null 2>&1
 }
 
 start_streams() {
@@ -130,8 +137,9 @@ start_streams() {
 }
 
 stop_streams() {
-    for p in $(pgrep -f 'logcat -b events -s notification_enqueue'); do kill -9 "$p" 2>/dev/null; done
-    for p in $(pgrep -f 'logcat -b events -s screen_toggled'); do kill -9 "$p" 2>/dev/null; done
+    # сначала оболочки-обработчики (`sh -c "logcat ... | while read"`), потом сами logcat
+    for p in $(pgrep -f "sh -c $STREAM_NE") $(pgrep -f "sh -c $STREAM_ST"); do kill -9 "$p" 2>/dev/null; done
+    for p in $(pgrep -f "$STREAM_NE") $(pgrep -f "$STREAM_ST"); do kill -9 "$p" 2>/dev/null; done
 }
 
 tetherwatch_alive() {
@@ -176,6 +184,9 @@ on_plug() {
     hunt
     glasses && linked_on
 }
+
+# Потоки прежнего экземпляра (и накопленные до v1.8) снимаем, linked_on поднимет одну пару.
+stop_streams
 
 log "демон: старт (pid $$, события ядра, опроса нет)"
 
